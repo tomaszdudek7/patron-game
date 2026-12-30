@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <!-- tools/release.mjs writes the number of the release into the title. The line under it has to stay right there: whoever hosts the page reads both. -->
-    <title>Patron - wersja 27</title>
+    <title>Patron - wersja 28</title>
     <meta name="claude:search" content="Patron is a sandbox strategy game played in the browser. You watch two armies fight over a destructible town from a top-down camera and call in airstrikes, artillery and other strikes on either side. A low-poly 3D diorama in muted colors, in the spirit of a god game or a real-time strategy spectator mode.">
     <meta name="description" content="Patron: z góry patrzysz na bitwę dwóch armii i wzywasz na nią ostrzał, bomby, rakiety i śmigłowce. W kampanii wspierasz jedną ze stron." />
     <!-- The page must never zoom or scroll under the game. For touch: this and touch-action. For a trackpad pinch: page.ts. -->
@@ -37,7 +37,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="Patron" />
     <style>html,body{overscroll-behavior:none;background:#0f1316;height:100%;margin:0;overflow:hidden}body{-webkit-text-size-adjust:100%;position:fixed;inset:0}#app{isolation:isolate;touch-action:pan-x pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;width:100%;height:100%;position:relative;overflow:hidden}#app canvas{touch-action:none}#boot{color:#a9aca6;letter-spacing:.06em;text-transform:uppercase;place-items:center;margin:0;font:600 15px/1.5 Barlow Condensed,Arial Narrow,system-ui,sans-serif;display:grid;position:absolute;inset:0}.failure{box-sizing:border-box;color:#f0ede4;background:#0f1316;place-items:center;padding:24px;font:15px/1.5 Barlow,system-ui,sans-serif;display:grid;position:absolute;inset:0;overflow:auto}.failure div{width:min(440px,100%)}.failure h1{text-transform:uppercase;margin:0;font:700 32px/1.1 Barlow Condensed,Arial Narrow,system-ui,sans-serif}.failure p{color:#a9aca6;margin:16px 0 0}.failure button{color:#14181b;letter-spacing:.06em;text-transform:uppercase;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));cursor:pointer;background:#f2c24a;border:0;height:44px;margin-top:24px;padding:0 24px;font:700 16px/1 Barlow Condensed,Arial Narrow,system-ui,sans-serif}.failure button:hover{background:#ffd768}</style>
-    <script defer src="./assets/index-D_RQc23H.js"></script>
+    <script defer src="./assets/index-CLY8pEei.js"></script>
   </head>
   <body>
     <!-- On screen before any script has run, so the text cannot come from the string tables. The first HUD replaces it. -->
@@ -54,7 +54,7 @@
 //                               drawn here, in plain DOM with texts of its own.
 (function () {
   var sw = navigator.serviceWorker;
-  var ID = '6b7bcd173da1';
+  var ID = 'aeb3e85fb0e1';
   window.__patronApp = ID;
   if (!sw || window.top !== window.self || !window.isSecureContext) return;
   var SCOPE = new URL('./', location.href).href;
