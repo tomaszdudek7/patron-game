@@ -1,0 +1,117 @@
+// The service worker of the installed game (tools/pwa.mjs fills in the two constants). Plain JavaScript, no build step.
+// The rules it keeps: only a complete, verified set of files is ever used; a running game is never changed under the
+// player; it answers only for the files of its own build and touches no cache but its own.
+const ID = '0aca8426aa51';
+/** Every file of this build: { path, size, sha256 }. */
+const FILES = [{"path":"index.html","size":9349,"sha256":"d641806490be0ecccd56a0fb0687dd6842ea13d81e9f1c3d859a14678e0d42ea"},{"path":"assets/index-CMKyhNuj.js","size":5308817,"sha256":"c5f1b85518868a7e8d7231035495b102951760e6ec364d5a50a289f25617e6d8"},{"path":"assets/models-alpine.js","size":588626,"sha256":"570364b35642145c25790013dd1154efb8706a7bc9d6c09a8b49bbb319f2435b"},{"path":"assets/models-desert.js","size":1357169,"sha256":"d22b62b68ce00a06d16317cefa9e92f45fa1948825e5077f348aa49406c1b3c2"},{"path":"assets/models.js","size":3837089,"sha256":"aa3c5d2822846e0c0dd2c344a523751bfe91d4a187e6c452f99082dca894aa55"},{"path":"icons/apple-180.png","size":30869,"sha256":"0bf717fd27320547c113d1e417936c1cfd54e47ebfc74d221ba08d49c5ed9303"},{"path":"icons/icon-192.png","size":32555,"sha256":"e3a8a83b878446979ed75578a0964cd9c3374654d2c6538ce3ede4b725bada4e"},{"path":"icons/icon-512.png","size":100176,"sha256":"ae03086f8ae36533777ba1e6a5d4861254b901ee8cb975557bd869fb20064f30"},{"path":"icons/maskable-512.png","size":100176,"sha256":"ae03086f8ae36533777ba1e6a5d4861254b901ee8cb975557bd869fb20064f30"},{"path":"manifest.webmanifest","size":671,"sha256":"e7ab202d637ca3244091f6caa37f9e3f1c8f3af11e4cc3b3c960928137ddc18e"}];
+const SCOPE = self.registration.scope;
+// Several of these apps share one origin (the newest at the root of the site, frozen copies in folders under it):
+// the scope is in the name, so that none ever deletes the cache of another.
+const PREFIX = 'patron:' + new URL(SCOPE).pathname + ':';
+const NAME = PREFIX + ID;
+const LIST = new Map(FILES.map((f) => [f.path, f]));
+const TOTAL = FILES.reduce((n, f) => n + f.size, 0);
+
+/** Says something to the pages of this app (not to those of an app in a folder below, which have a worker of their own). */
+const tell = async (message) => {
+  const pages = await self.clients.matchAll({ includeUncontrolled: true, type: 'window' });
+  for (const page of pages) if (page.url.startsWith(SCOPE)) page.postMessage({ app: 'patron', id: ID, scope: SCOPE, ...message });
+};
+
+const hex = (buffer) => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/** The body of a response, with a word for every chunk that arrives. */
+const read = async (response, onBytes) => {
+  if (!response.body || !response.body.getReader) return response.arrayBuffer();
+  const reader = response.body.getReader();
+  const parts = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    size += value.byteLength;
+    onBytes(size);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    all.set(part, at);
+    at += part.byteLength;
+  }
+  return all.buffer;
+};
+
+/** Fetches one file past every cache between here and the host, checks it against the build's list and stores it. */
+const take = async (cache, file, onBytes) => {
+  const response = await fetch(new URL(file.path + '?v=' + ID, SCOPE), { cache: 'no-store', credentials: 'omit' });
+  if (!response.ok) throw new Error(file.path + ': ' + response.status);
+  const body = await read(response, onBytes);
+  // A host that still serves the file of another release: not this build. The install fails and is tried again later.
+  if (hex(await crypto.subtle.digest('SHA-256', body)) !== file.sha256) throw new Error(file.path + ': not the file of this build');
+  // A response of our own making: never a redirected one, which a browser refuses for a page.
+  const headers = { 'content-type': response.headers.get('content-type') || 'application/octet-stream', 'content-length': String(body.byteLength) };
+  await cache.put(new URL(file.path, SCOPE), new Response(body, { status: 200, headers }));
+};
+
+/** Brings the cache of this build up to its list. Says how far it is only when something has to come down. */
+const download = async (update) => {
+  const cache = await caches.open(NAME);
+  const missing = [];
+  for (const file of FILES) if (!(await cache.match(new URL(file.path, SCOPE)))) missing.push(file);
+  let done = TOTAL - missing.reduce((n, f) => n + f.size, 0);
+  let last = 0;
+  for (const file of missing) {
+    await tell({ state: 'downloading', done, total: TOTAL, update });
+    await take(cache, file, (bytes) => {
+      const now = Date.now();
+      if (now - last < 250) return;
+      last = now;
+      tell({ state: 'downloading', done: done + bytes, total: TOTAL, update });
+    });
+    done += file.size;
+  }
+  if (missing.length) await tell({ state: 'downloading', done: TOTAL, total: TOTAL, update });
+};
+
+self.addEventListener('install', (event) => {
+  const update = !!self.registration.active;
+  event.waitUntil(download(update).catch(async (error) => {
+    await tell({ state: 'failed', update });
+    throw error;
+  }));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    for (const name of await caches.keys()) if (name.startsWith(PREFIX) && name !== NAME) await caches.delete(name);
+    await self.clients.claim();
+    await tell({ state: 'ready' });
+  })());
+});
+
+self.addEventListener('message', (event) => {
+  const message = event.data;
+  if (!message || message.app !== 'patron') return;
+  // The page asks at its start, before the game runs: a downloaded version takes over now.
+  if (message.apply) self.skipWaiting();
+  // The page asks whether everything is still there (a browser may clear part of its storage) and gets it back if not.
+  if (message.check) event.waitUntil(download(false).then(() => tell({ state: 'ready', quiet: true }), () => tell({ state: 'failed', update: false })));
+});
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  const scope = new URL(SCOPE);
+  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
+  // The address of the app itself, with any query string, is its page. An address that is not in the list is not ours
+  // (a frozen copy in a folder below, anything else on the site): the network answers it, untouched.
+  const path = url.pathname.slice(scope.pathname.length) || 'index.html';
+  if (!LIST.has(path)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(NAME);
+    const kept = await cache.match(new URL(path, SCOPE));
+    return kept || fetch(request);
+  })());
+});
