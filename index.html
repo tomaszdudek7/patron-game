@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <!-- tools/release.mjs writes the number of the release into the title. The line under it has to stay right there: whoever hosts the page reads both. -->
-    <title>Patron - wersja 25</title>
+    <title>Patron - wersja 26</title>
     <meta name="claude:search" content="Patron is a sandbox strategy game played in the browser. You watch two armies fight over a destructible town from a top-down camera and call in airstrikes, artillery and other strikes on either side. A low-poly 3D diorama in muted colors, in the spirit of a god game or a real-time strategy spectator mode.">
     <meta name="description" content="Patron: z góry patrzysz na bitwę dwóch armii i wzywasz na nią ostrzał, bomby, rakiety i śmigłowce. W kampanii wspierasz jedną ze stron." />
     <!-- The page must never zoom or scroll under the game. For touch: this and touch-action. For a trackpad pinch: page.ts. -->
@@ -37,26 +37,51 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="Patron" />
     <style>html,body{overscroll-behavior:none;background:#0f1316;height:100%;margin:0;overflow:hidden}body{-webkit-text-size-adjust:100%;position:fixed;inset:0}#app{isolation:isolate;touch-action:pan-x pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;width:100%;height:100%;position:relative;overflow:hidden}#app canvas{touch-action:none}#boot{color:#a9aca6;letter-spacing:.06em;text-transform:uppercase;place-items:center;margin:0;font:600 15px/1.5 Barlow Condensed,Arial Narrow,system-ui,sans-serif;display:grid;position:absolute;inset:0}.failure{box-sizing:border-box;color:#f0ede4;background:#0f1316;place-items:center;padding:24px;font:15px/1.5 Barlow,system-ui,sans-serif;display:grid;position:absolute;inset:0;overflow:auto}.failure div{width:min(440px,100%)}.failure h1{text-transform:uppercase;margin:0;font:700 32px/1.1 Barlow Condensed,Arial Narrow,system-ui,sans-serif}.failure p{color:#a9aca6;margin:16px 0 0}.failure button{color:#14181b;letter-spacing:.06em;text-transform:uppercase;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));cursor:pointer;background:#f2c24a;border:0;height:44px;margin-top:24px;padding:0 24px;font:700 16px/1 Barlow Condensed,Arial Narrow,system-ui,sans-serif}.failure button:hover{background:#ffd768}</style>
-    <script defer src="./assets/index-Bbw9K0To.js"></script>
+    <script defer src="./assets/index-BcA5FcZz.js"></script>
   </head>
   <body>
     <!-- On screen before any script has run, so the text cannot come from the string tables. The first HUD replaces it. -->
     <div id="app"><p id="boot">Wczytywanie</p></div>
   <script>
-// Runs in the page of the installed game (tools/pwa.mjs puts it into index.html). It registers the service worker and says in
-// one quiet line how far the download for offline play is. A stopgap in plain DOM with its own Polish texts: the lane of
-// release 25 moves the line into the menu and the texts into the string tables.
+// Runs in the page of the installed game (tools/pwa.mjs puts it into index.html), before the game. It registers the service
+// worker and tells the game what the app is doing; the menu shows it (src/app/installed.ts):
+//   window.__patronApp          the id of the build
+//   window.__patronAppState     downloading | updating | ready | waiting | applying | failed | update_failed; undefined: nothing yet
+//   window.__patronAppPercent   how far a download is, 0 to 100
+//   the event `patron-app`      at every change of the two; `detail`: { state, percent }
+//   window.__patronAppApply()   only while a downloaded version waits: puts it in charge and starts the page again on it
+//   window.__patronAppLine      set by a game that shows all this. For the builds before release 26, which do not, a line is
+//                               drawn here, in plain DOM with texts of its own.
 (function () {
   var sw = navigator.serviceWorker;
-  var ID = 'b06bc24a0502';
+  var ID = '0f891af2bd90';
   window.__patronApp = ID;
   if (!sw || window.top !== window.self || !window.isSecureContext) return;
   var SCOPE = new URL('./', location.href).href;
-  var line = null, text = '', applying = false, waiting = false;
-  function set(state) { window.__patronAppState = state; }
+  var line = null, timer = 0, text = '', applying = false, waiting = false;
+  // A game that draws the line itself says so by setting window.__patronAppLine. The line drawn here goes at that very moment,
+  // not at the next look 400 ms later: a menu that comes up at once never stands beside it.
+  var told = !!window.__patronAppLine;
+  try {
+    Object.defineProperty(window, '__patronAppLine', {
+      configurable: true,
+      get: function () { return told; },
+      set: function (value) {
+        told = !!value;
+        if (told && line) { line.remove(); line = null; clearInterval(timer); }
+      },
+    });
+  } catch (e) { /* A plain property then: place() looks at it. */ }
+  function set(state, percent) {
+    window.__patronAppState = state;
+    window.__patronAppPercent = percent;
+    window.dispatchEvent(new CustomEvent('patron-app', { detail: { state: state, percent: percent } }));
+  }
   // The line stands under the version in the menu and nowhere else: a battle shows nothing of it.
   function place() {
     if (!line) return;
+    // It came before the game had started.
+    if (window.__patronAppLine) { line.remove(); line = null; clearInterval(timer); return; }
     var anchor = document.querySelector('.menu .top .version');
     var box = anchor && anchor.getBoundingClientRect();
     if (!text || !box || !box.width) { line.style.opacity = '0'; return; }
@@ -65,6 +90,7 @@
     line.style.opacity = '1';
   }
   function say(words) {
+    if (window.__patronAppLine) return;
     if (!line) {
       line = document.createElement('div');
       line.id = 'app-state';
@@ -73,7 +99,7 @@
         'font:600 11px/1.3 var(--font-display,system-ui),system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.1em;' +
         'text-transform:uppercase;color:rgba(240,237,228,.5);transition:opacity .3s';
       document.body.appendChild(line);
-      setInterval(place, 400);
+      timer = setInterval(place, 400);
     }
     text = words;
     line.textContent = words;
@@ -87,28 +113,40 @@
     if (waiting || applying) return;
     var update = m.id !== ID || !!m.update;
     if (m.state === 'downloading') {
-      set(update ? 'updating' : 'downloading');
-      say((update ? 'Pobieranie nowej wersji ' : 'Pobieranie do gry offline ') + Math.floor(100 * m.done / m.total) + ' %');
+      var percent = Math.floor(100 * m.done / m.total);
+      set(update ? 'updating' : 'downloading', percent);
+      say((update ? 'Pobieranie nowej wersji ' : 'Pobieranie do gry offline ') + percent + ' %');
     } else if (m.state === 'ready') {
       set('ready');
       say('Gotowa do gry offline');
     } else if (m.state === 'failed') {
-      set(update ? 'ready' : 'failed');
+      set(update ? 'update_failed' : 'failed');
       say(update ? 'Nowej wersji nie udało się pobrać. Kolejna próba przy następnym uruchomieniu.' : 'Nie udało się pobrać gry do trybu offline. Kolejna próba przy następnym uruchomieniu.');
     }
   });
+  function apply(worker) {
+    applying = true;
+    delete window.__patronAppApply;
+    set('applying');
+    worker.postMessage({ app: 'patron', apply: true });
+  }
+  // A new version is down while this one runs: it takes over at the next start, or when the player says so in the menu.
+  function wait(reg) {
+    waiting = true;
+    window.__patronAppApply = function () {
+      // Another window of the app may have put it in charge already: then a fresh start is all it takes.
+      if (reg.waiting) apply(reg.waiting); else location.reload();
+    };
+    set('waiting');
+    say('Nowa wersja pobrana. Włączy się przy następnym uruchomieniu.');
+  }
   sw.addEventListener('controllerchange', function () { if (applying) location.reload(); });
   function watch(reg) {
     var worker = reg.installing;
     if (!worker) return;
     worker.addEventListener('statechange', function () {
-      // A new version is down while this one runs: it takes over at the next start, never under a battle.
       // (A first visit to a frozen copy is controlled by the worker of the site's root for a moment: ask the registration.)
-      if (worker.state === 'installed' && reg.active) {
-        waiting = true;
-        set('waiting');
-        say('Nowa wersja pobrana. Włączy się przy następnym uruchomieniu.');
-      }
+      if (worker.state === 'installed' && reg.active) wait(reg);
     });
   }
   sw.register('./sw.js', { scope: './' }).then(function (reg) {
@@ -117,11 +155,11 @@
     if (reg.waiting && reg.active && !applied) {
       // Downloaded during an earlier visit: it takes over now, before the game has started, and the page starts again on it.
       try { sessionStorage.setItem('patron-app-applied', '1'); } catch (e) { /* as above */ }
-      applying = true;
-      set('applying');
-      reg.waiting.postMessage({ app: 'patron', apply: true });
+      apply(reg.waiting);
       return;
     }
+    // Once per visit that happens by itself. What came down later in the same visit waits for the player or for the next one.
+    if (reg.waiting && reg.active) wait(reg);
     watch(reg);
     reg.addEventListener('updatefound', function () { watch(reg); });
     if (reg.active) {
