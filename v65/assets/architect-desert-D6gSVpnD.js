@@ -1,0 +1,1 @@
+window.__PATRON_CODE__.waiting[`architect-desert-D6gSVpnD.js`]={needs:[`architects--YhLudXR.js`],run(e,t){"use strict";Object.defineProperty(t,Symbol.toStringTag,{value:`Module`}),e("./architects--YhLudXR.js"),t.here=!0}};
