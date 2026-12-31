@@ -1,0 +1,1 @@
+window.__PATRON_CODE__.waiting[`rolldown-runtime-jez8WoGT.js`]={needs:[],run(e,t){"use strict";var n=Object.defineProperty,r=(e,t)=>{let r=Object.setPrototypeOf({},null);for(var i in e)n(r,i,{get:e[i],enumerable:!0});return t&1||n(r,Symbol.toStringTag,{value:`Module`}),t&2?r:Object.preventExtensions(r)};Object.defineProperty(t,"t",{enumerable:!0,get:function(){return r}})}};
